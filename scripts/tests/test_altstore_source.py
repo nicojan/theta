@@ -79,5 +79,23 @@ class AddVersionTest(unittest.TestCase):
             src.add_version(self.empty, entry("1", "1", "a.ipa"), keep=0)
 
 
+class PermissionsTest(unittest.TestCase):
+    INFO = {"NSCameraUsageDescription": "cam", "NSFaceIDUsageDescription": "face",
+            "CFBundleIdentifier": "com.burbn.instagram", "NSAppTransportSecurity": {}}
+
+    def test_privacy_is_every_usage_description(self):
+        self.assertEqual(src.permissions_from(self.INFO, ["b", "a"]),
+                         {"entitlements": ["a", "b"], "privacy": {"NSCameraUsageDescription": "cam",
+                                                                   "NSFaceIDUsageDescription": "face"}})
+
+    def test_with_permissions_sets_app_and_leaves_input(self):
+        base = src.new_source(BASE)
+        before = copy.deepcopy(base)
+        perms = src.permissions_from(self.INFO, [])
+        out = src.with_permissions(base, perms)
+        self.assertEqual(base, before)
+        self.assertEqual(out["apps"][0]["appPermissions"], perms)
+
+
 if __name__ == "__main__":
     unittest.main()

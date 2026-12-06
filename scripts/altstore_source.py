@@ -92,6 +92,18 @@ def add_version(source, entry, keep):
     return new_src, [_filename(v) for v in dropped]
 
 
+def permissions_from(info, entitlements):
+    """AltStore's appPermissions: it refuses to install an app whose Info.plist usage descriptions or
+    signed entitlements are not all declared by the source (VerificationError 6)."""
+    privacy = {k: v for k, v in sorted(info.items()) if k.endswith("UsageDescription") and isinstance(v, str)}
+    return {"entitlements": sorted(entitlements), "privacy": privacy}
+
+
+def with_permissions(source, permissions):
+    app = {**source["apps"][0], "appPermissions": permissions}
+    return {**source, "apps": [app] + source["apps"][1:]}
+
+
 # ---------------------------------------------------------------- side effects
 
 def _run(args, **kw):
@@ -119,6 +131,14 @@ def _sha256(path):
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def signed_entitlements(app_path):
+    """Entitlement keys in the main binary's signature (the ad hoc build signs none)."""
+    exe = os.path.join(app_path, plistlib.load(open(os.path.join(app_path, "Info.plist"), "rb"))["CFBundleExecutable"])
+    out = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", exe],
+                         capture_output=True, check=True).stdout
+    return sorted(plistlib.loads(out).keys()) if out.strip() else []
 
 
 def build_noext_ipa(app_path, out_ipa):
@@ -182,7 +202,8 @@ def publish(app_path, keep, dry_run):
         min_os=info.get("MinimumOSVersion", "16.0"),
         description=f"Theta {sha}: {_git('log', '-1', '--format=%s', sha)}",
     )
-    new_src, pruned = add_version(fetch_current_source(), entry, keep)
+    perms = permissions_from(info, signed_entitlements(app_path))
+    new_src, pruned = add_version(with_permissions(fetch_current_source(), perms), entry, keep)
     print(json.dumps(new_src, indent=2))
     if dry_run:
         print("dry run: nothing uploaded")
