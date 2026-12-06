@@ -6,13 +6,14 @@ Fork: `nicojan/theta` (`origin`) ← `objcmsgSend/theta` (`upstream`). Clone at 
 
 ## Status
 
-`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). Theta is ported to Instagram **457.1.0** (2026-12-06, see [Instagram 457.1.0](#instagram-45710)) but that build is **not installed yet**; the phone still runs 454.1.0 (`artifacts/Instagram_454_theta.ipa`, since 2026-11-05). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`, from the private AltStore source below. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
+`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). The phone runs Instagram **457.1.0** with Theta (`4c453a1`), installed 2026-12-06 from the private AltStore source, see [Instagram 457.1.0](#instagram-45710). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`, from the private AltStore source below. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
 
 | File | What it is |
 | --- | --- |
-| `Instagram_457_theta.ipa` | 457.1 feature build, all 7 app extensions kept (as `build.sh` emits it) |
-| `Instagram_457_theta_noext.ipa` | same build with `PlugIns/` and `Extensions/` removed, for AltServer (each extension would need its own App ID) |
-| `Instagram_454_theta.ipa` | 454.1 feature build, installed on nPhone 2026-11-05; the fallback |
+| `Instagram_457.1.0_theta_4c453a1.ipa` | **current** 457.1 build, extensions stripped, as published to the AltStore source and installed 2026-12-06 |
+| `Instagram_457_theta.ipa` | the same build with all app extensions kept (as `build.sh` emits it) |
+| `Instagram_457_theta_noext.ipa` | an earlier hand-made copy of the published build (same contents, different zip); can be deleted |
+| `Instagram_454_theta.ipa` | 454.1 feature build, installed 2026-11-05; the fallback |
 | `Instagram_448_theta.ipa` | last 448 feature build, the fallback if 454 misbehaves |
 
 Old payloads for `compat.py`: `input/Payload_454/` (the baseline) and `input/Payload_448/`. `input/Payload/` is 457.1. The 442 and 447 payloads and builds were deleted on 2026-11-05 (see [Disk](#disk)).
@@ -191,7 +192,7 @@ All passed. The `LC_LOAD_DYLIB` check is the one that matters — everything els
 
 ## Instagram 457.1.0
 
-Ported on 2026-12-06 from `com.burbn.instagram_v457.1_und3fined.ipa` (`cryptid 0` on the app and every extension, MinimumOSVersion 16.3, same frameworks and extensions as 454). Built and checked statically (`LC_LOAD_DYLIB`, Substrate paths, ad hoc signature, `hookcheck.py`); **not run on device yet.** dSYM `04314102-C13A-361D-9DEA-838DC3E9B42B`.
+Ported on 2026-12-06 from `com.burbn.instagram_v457.1_und3fined.ipa` (`cryptid 0` on the app and every extension, MinimumOSVersion 16.3, same frameworks and extensions as 454). Built and checked statically (`LC_LOAD_DYLIB`, Substrate paths, ad hoc signature, `hookcheck.py`). **Installed 2026-12-06 through the AltStore source** (AltServer signing on the paid team); the install succeeded on the second attempt, after the source began declaring app permissions. The runtime checks below are still pending. dSYM `04314102-C13A-361D-9DEA-838DC3E9B42B`.
 
 **`compat.py` under-reports Swift moves.** 457 rewrote about 194 ObjC classes in Swift. `compat.py` counts a plain name as present whenever *some* Swift class has the same trailing name (its `alias` map), but `objc_getClass("IGStoryViewerItemSeenReporter")` returns nil once the class only exists as `_TtC29…`. So it reported 5 breaks (3 of them false, see below) and missed the Story Ghost gate entirely. It also indexes the app extensions, which carry their own copies of `IGUser`/`IGMedia`. This port used extra checks in `/tmp` scratch scripts: an exact-name class check, a per-class check of every class literal in `Source/` against the selectors Theta uses, both against the main binary only, and an ivar-underscore check for classes that kept their ObjC name but became Swift (ivars lose the leading `_`, so `valueForKey:@"_foo"` throws). Folding those into `compat.py`/`hookcheck.py` is still to do.
 
