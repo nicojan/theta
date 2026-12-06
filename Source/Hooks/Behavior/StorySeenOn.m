@@ -23,16 +23,14 @@ static IGStoryFullscreenCell *theta_storyFullscreenCellFromViewer(UIViewControll
     return (IGStoryFullscreenCell *)contentViewForAnimation;
 }
 
-static void (*orig_seenStoryOnReply)(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations, id replayBarGroupRecipients);
-static void hook_seenStoryOnReply(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations, id replayBarGroupRecipients) {
-    orig_seenStoryOnReply(self, _cmd, inputView, text, quotedContent, animatedEmojiCharacterRanges, defaultPowerupsMetadata, imageGlyphLocations, replayBarGroupRecipients);
-
+/// Shared tail of both reply hooks: mark the story under the footer as seen once the reply is sent.
+static void theta_seenStoryAfterReply(id footer) {
     if (!ENABLED(@"Story Seen On Reply")) {
         return;
     }
 
     @try {
-        UIViewController *viewController = [ThetaHelper nearestViewController:self];
+        UIViewController *viewController = [ThetaHelper nearestViewController:footer];
         IGStoryFullscreenCell *cell = theta_storyFullscreenCellFromViewer(viewController);
         if (cell) {
             seenButtonPressedCurrent(cell);
@@ -42,10 +40,28 @@ static void hook_seenStoryOnReply(id self, SEL _cmd, id inputView, id text, id q
     }
 }
 
+/// 457+: `replyBarGroupRecipients:` was dropped, leaving six arguments.
+static void (*orig_seenStoryOnReply6)(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations);
+static void hook_seenStoryOnReply6(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations) {
+    orig_seenStoryOnReply6(self, _cmd, inputView, text, quotedContent, animatedEmojiCharacterRanges, defaultPowerupsMetadata, imageGlyphLocations);
+    theta_seenStoryAfterReply(self);
+}
+
+static void (*orig_seenStoryOnReply)(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations, id replayBarGroupRecipients);
+static void hook_seenStoryOnReply(id self, SEL _cmd, id inputView, id text, id quotedContent, id animatedEmojiCharacterRanges, id defaultPowerupsMetadata, id imageGlyphLocations, id replayBarGroupRecipients) {
+    orig_seenStoryOnReply(self, _cmd, inputView, text, quotedContent, animatedEmojiCharacterRanges, defaultPowerupsMetadata, imageGlyphLocations, replayBarGroupRecipients);
+    theta_seenStoryAfterReply(self);
+}
+
 void THRegisterStorySeenOnHooks(void) {
     if ([appVersion compare:@"423.0.0" options:NSNumericSearch] == NSOrderedAscending) {
         NullHookMessageEx(objc_getClass("IGStoryFullscreenDefaultFooterView"), @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:replyBarGroupRecipients:), (void *)hook_seenStoryOnReply, &orig_seenStoryOnReply);
     } else {
-        NullHookMessageEx(objc_getClass("IGStoryDefaultFooter.IGStoryFullscreenDefaultFooterView"), @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:replyBarGroupRecipients:), (void *)hook_seenStoryOnReply, &orig_seenStoryOnReply);
+        Class footer = objc_getClass("IGStoryDefaultFooter.IGStoryFullscreenDefaultFooterView");
+        NullHookMessageIfPresent(footer, @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:replyBarGroupRecipients:), (void *)hook_seenStoryOnReply, &orig_seenStoryOnReply);
+        NullHookMessageIfPresent(footer, @selector(inputView:didTapSendButtonWithText:quotedContent:animatedEmojiCharacterRanges:defaultPowerupsMetadata:imageGlyphLocations:), (void *)hook_seenStoryOnReply6, &orig_seenStoryOnReply6);
+        if (!orig_seenStoryOnReply && !orig_seenStoryOnReply6) {
+            os_log(OS_LOG_DEFAULT, "[Theta] StorySeenOn: no reply selector matched — Story Seen On Reply is inactive");
+        }
     }
 }

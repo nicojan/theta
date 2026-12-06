@@ -1978,7 +1978,12 @@ void THRegisterStoryGhostHooks(void) {
         NSLog(@"[Theta] StoryGhost: mediaView hook missing orig — overlay may be unavailable");
     }
     // 454+: viewer delegate method removed; gate the injected reporter instead.
-    NullHookMessageIfPresent(objc_getClass("IGStoryViewerItemSeenReporter"),
+    // 457: the reporter became a Swift class, so its plain ObjC name no longer resolves.
+    Class reporterCls = ThetaFirstClass(@[
+        @"_TtC29IGStoryViewerItemSeenReporter29IGStoryViewerItemSeenReporter",
+        @"IGStoryViewerItemSeenReporter"
+    ]);
+    NullHookMessageIfPresent(reporterCls,
                              NSSelectorFromString(@"reportSeenItem:sectionController:"),
                              (void *)hook_storyGhost3, &orig_storyGhost3);
     os_log(OS_LOG_DEFAULT, "[Theta] StoryGhost: seen gate didMark=%d reporter=%d",

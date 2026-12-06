@@ -482,6 +482,8 @@ static id theta_getThreadFromObject(id obj) {
 		thread = [obj valueForKey:@"thread"];
 		if (!thread) thread = [obj valueForKey:@"_thread"];
 		if (!thread) thread = [obj valueForKey:@"directThread"];
+		// 457: the Swift IGDirectThreadViewListAdapterDataSource renamed its getter.
+		if (!thread && [obj respondsToSelector:NSSelectorFromString(@"thread_DEPRECATED")]) thread = [obj valueForKey:@"thread_DEPRECATED"];
 		if (!thread) thread = [obj valueForKey:@"_directThread"];
 		if (!thread) {
 			id vm = [obj valueForKey:@"threadViewModel"];
@@ -611,6 +613,8 @@ static id theta_messageListDataSourceFromThreadVC(id threadVC) {
 	id listVC = theta_messageListVCFromThreadVC(threadVC);
 	ds = ThetaValueForKey(listVC, @"messageListDataSource");
 	if (!ds) ds = ThetaValueForKey(listVC, @"_messageListDataSource");
+	// 457: Swift owners keep it as a stored property with no ObjC getter.
+	if (!ds) ds = ThetaObjectIvar(threadVC, @[ @"_messageListDataSource", @"messageListDataSource" ]);
 	return ds;
 }
 
@@ -1175,11 +1179,14 @@ static void hook_seenOnSend(id self, SEL _cmd, id arg1) {
 				}
 
 				theta_showMarkedAsSeenToastDeferred();
-			} else if ([threadViewController isKindOfClass:NSClassFromString(@"IGDirectThreadViewComposerViewControllerDelegateController")]) {
-				id threadVC = [[threadViewController valueForKey:@"_messageListDataSource"] valueForKey:@"delegate"];
-				if (threadVC) threadVC = [threadVC valueForKey:@"delegate"];
+			} else if ([threadViewController isKindOfClass:ThetaFirstClass(@[
+						   @"_TtC58IGDirectThreadViewComposerViewControllerDelegateController58IGDirectThreadViewComposerViewControllerDelegateController",
+						   @"IGDirectThreadViewComposerViewControllerDelegateController" ])]) {
+				// 457: Swift class; `messageListDataSource` is a stored property with no getter.
+				id msgListDataSource = ThetaObjectIvar(threadViewController, @[ @"_messageListDataSource", @"messageListDataSource" ]);
+				id threadVC = ThetaValueForKey(msgListDataSource, @"delegate");
+				if (threadVC) threadVC = ThetaValueForKey(threadVC, @"delegate");
 				if (threadVC && theta_hasUnreadFromRecipient(threadVC)) {
-					id msgListDataSource = [threadViewController valueForKey:@"_messageListDataSource"];
 					id delegate = [msgListDataSource valueForKey:@"delegate"];
 					id tracker = [delegate valueForKey:@"_lastSeenMessageTracker"];
 
@@ -1411,6 +1418,7 @@ static void hook_navItem_setRightBarButtonItems(id self, SEL _cmd, id arg1) {
 static void ThetaHookShouldUpdateLastSeen(void) {
 	SEL sel = @selector(shouldUpdateLastSeenMessage);
 	NSArray *names = @[
+		@"_TtC39IGDirectThreadViewListAdapterDataSource39IGDirectThreadViewListAdapterDataSource",  // 457+ (Swift)
 		@"IGDirectThreadViewListAdapterDataSource",
 		@"IGDirectMessageListDataSourceAdapter",
 		@"IGDirectMessageListDataSource",

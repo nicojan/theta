@@ -6,14 +6,16 @@ Fork: `nicojan/theta` (`origin`) ← `objcmsgSend/theta` (`upstream`). Clone at 
 
 ## Status
 
-`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). The phone runs Instagram **454.1.0** with Theta since 2026-11-05 (`artifacts/Instagram_454_theta.ipa`), see [Instagram 454.1.0](#instagram-45410). `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
+`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). Theta is ported to Instagram **457.1.0** (2026-12-06, see [Instagram 457.1.0](#instagram-45710)) but that build is **not installed yet**; the phone still runs 454.1.0 (`artifacts/Instagram_454_theta.ipa`, since 2026-11-05). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
 
 | File | What it is |
 | --- | --- |
-| `Instagram_454_theta.ipa` | **current** 454.1 feature build, installed on nPhone 2026-11-05 |
+| `Instagram_457_theta.ipa` | 457.1 feature build, all 7 app extensions kept (as `build.sh` emits it) |
+| `Instagram_457_theta_noext.ipa` | same build with `PlugIns/` and `Extensions/` removed, for AltServer (each extension would need its own App ID) |
+| `Instagram_454_theta.ipa` | 454.1 feature build, installed on nPhone 2026-11-05; the fallback |
 | `Instagram_448_theta.ipa` | last 448 feature build, the fallback if 454 misbehaves |
 
-Old payload for `compat.py`: `input/Payload_448/`. `input/Payload/` is 454.1. The 442 and 447 payloads and builds were deleted on 2026-11-05 (see [Disk](#disk)).
+Old payloads for `compat.py`: `input/Payload_454/` (the baseline) and `input/Payload_448/`. `input/Payload/` is 457.1. The 442 and 447 payloads and builds were deleted on 2026-11-05 (see [Disk](#disk)).
 
 Installs go on **in place** again as of `0e22302` (the sinf-manifest fix, see [App extensions](#app-extensions-are-stripped-at-install)), so login and Theta settings survive a rebuild. Settings were reset twice on 2026-09-24 by the uninstalls needed before that fix; Nico re-enabled the story buttons, and other toggles may still be at their defaults (off: no defaults are registered).
 
@@ -147,6 +149,25 @@ ls -d ffmpeg.framework ThetaResources.bundle          # → both embedded
 ```
 
 All passed. The `LC_LOAD_DYLIB` check is the one that matters — everything else can look right while the dylib is never loaded.
+
+## Instagram 457.1.0
+
+Ported on 2026-12-06 from `com.burbn.instagram_v457.1_und3fined.ipa` (`cryptid 0` on the app and every extension, MinimumOSVersion 16.3, same frameworks and extensions as 454). Built and checked statically (`LC_LOAD_DYLIB`, Substrate paths, ad hoc signature, `hookcheck.py`); **not run on device yet.** dSYM `04314102-C13A-361D-9DEA-838DC3E9B42B`.
+
+**`compat.py` under-reports Swift moves.** 457 rewrote about 194 ObjC classes in Swift. `compat.py` counts a plain name as present whenever *some* Swift class has the same trailing name (its `alias` map), but `objc_getClass("IGStoryViewerItemSeenReporter")` returns nil once the class only exists as `_TtC29…`. So it reported 5 breaks (3 of them false, see below) and missed the Story Ghost gate entirely. It also indexes the app extensions, which carry their own copies of `IGUser`/`IGMedia`. This port used extra checks in `/tmp` scratch scripts: an exact-name class check, a per-class check of every class literal in `Source/` against the selectors Theta uses, both against the main binary only, and an ivar-underscore check for classes that kept their ObjC name but became Swift (ivars lose the leading `_`, so `valueForKey:@"_foo"` throws). Folding those into `compat.py`/`hookcheck.py` is still to do.
+
+| Broke in 457.1 | Theta feature | Fix |
+| --- | --- | --- |
+| `IGStoryViewerItemSeenReporter` became Swift `_TtC29IGStoryViewerItemSeenReporter29IGStoryViewerItemSeenReporter` | **Story Ghost seen gate** (receipts would leak) | Hook the Swift name first; same selector `reportSeenItem:sectionController:`. The section controller's ivar is `itemSeenReporter`, already handled. |
+| `IGStoryFullscreenSectionController` became Swift `_TtC34IGStoryFullscreenSectionController34…` | Disable Auto Advance; `StorySeenLocalOnly` section hooks | Swift name first. Section-controller discovery is by `respondsToSelector:` and still works. |
+| Story reply selector lost `replyBarGroupRecipients:` (6 args now) | Story Seen On Reply | 6-arg hook added beside the 7-arg one; logs if neither matches. |
+| `IGDirectThreadViewComposerViewControllerDelegateController` became Swift; `messageListDataSource` has no getter | Seen On Send (composer path) | Class check by Swift name; ivar read with the new `ThetaObjectIvar` helper (`THGlobalsAndHooking.m`). |
+| `IGDirectThreadViewListAdapterDataSource` became Swift; `thread` → `thread_DEPRECATED` | DM Mark As Seen gate, auto-mark list | Swift name added to the gate list (the class-scan fallback would also have found it); `thread_DEPRECATED` read in `theta_getThreadFromObject`. |
+| `IGDirectDisappearingModeSwipeHandler -handleBottomSwipeableScrollUpdate` gone | **Disappearing DM Confirmation — still broken** | Not ported. The handler is now a Swift class whose ObjC init takes two C function pointers (`^?`): `setDisappearingModeActive` at `0x10250978c` takes ≥12 arguments (8 in registers, 4 on the stack, one a `BOOL`), passed from the only call site at `0x107f31388`. Deferring it behind an alert would mean holding Swift-owned arguments unretained. A port needs the gesture-level hook on `IGDirectThreadViewBottomSwipeFeatureController` and a device to test it on. |
+
+Already dead before 457 (the main binary never had these; only the extensions did, which is why `compat.py` called them 457 breaks): `IGUser -followsCurrentUser` (Follow Status Indicator always reads "doesn't follow"), `-itemMediaType` on `IGMedia`/`IGPostItem` (`SavePosts.m` falls through to its other branches), and `isShoppableOrganicMedia:` (`HideAds.m:22`).
+
+To verify after the first launch: `StoryGhost: seen gate didMark=0 reporter=1`, then passive viewing logs `reportSeenItem blocked`. The reporter call site goes through `objc_msgSend` (one selref in 457), but if Swift ever calls the now-Swift reporter directly the hook would install and never fire. Hook Activity is the check for that.
 
 ## Instagram 454.1.0
 

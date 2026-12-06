@@ -470,7 +470,10 @@ void THRegisterStorySeenLocalOnlyHooks(void) {
         NullHookMessageIfPresent(uploader, NSSelectorFromString(@"enqueueSeenStateWithStoryItem:"), (void *)hook_enqueueSeenStateWithStoryItem, &orig_enqueueSeenStateWithStoryItem);
     }
 
-    Class section = objc_getClass("IGStoryFullscreenSectionController");
+    Class section = ThetaFirstClass(@[
+        @"_TtC34IGStoryFullscreenSectionController34IGStoryFullscreenSectionController",
+        @"IGStoryFullscreenSectionController"
+    ]);
     if (section) {
         NullHookMessageIfPresent(section, @selector(sendSeenRequestForCurrentItem), (void *)hook_sendSeenRequestForCurrentItem, &orig_sendSeenRequestForCurrentItem);
         NullHookMessageIfPresent(section, NSSelectorFromString(@"_sendSeenRequestForCurrentItem"), (void *)hook_sendSeenRequestForCurrentItemPriv, &orig_sendSeenRequestForCurrentItemPriv);

@@ -179,6 +179,24 @@ static id ThetaValueForKey(id obj, NSString *key) {
     }
 }
 
+/// Reads an object-typed ivar by name, trying each name in order. KVC cannot see a Swift stored
+/// property that has no @objc getter (457 moved several IG classes to Swift, and their ivars lost the
+/// leading underscore), so this goes to the ivar directly. Swift class-typed properties report an
+/// empty type encoding and ObjC ones report '@'; anything else is skipped so a struct is never read
+/// as an object.
+static id ThetaObjectIvar(id obj, NSArray<NSString *> *names) {
+    if (!obj) return nil;
+    for (NSString *name in names) {
+        Ivar iv = class_getInstanceVariable(object_getClass(obj), name.UTF8String);
+        if (!iv) continue;
+        const char *enc = ivar_getTypeEncoding(iv);
+        if (enc && enc[0] != '\0' && enc[0] != '@') continue;
+        id value = object_getIvar(obj, iv);
+        if (value) return value;
+    }
+    return nil;
+}
+
 static void ThetaSetValueForKey(id obj, id value, NSString *key) {
     if (!obj || !key.length) return;
     @try {
