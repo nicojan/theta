@@ -6,7 +6,7 @@ Fork: `nicojan/theta` (`origin`) ← `objcmsgSend/theta` (`upstream`). Clone at 
 
 ## Status
 
-`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). Theta is ported to Instagram **457.1.0** (2026-12-06, see [Instagram 457.1.0](#instagram-45710)) but that build is **not installed yet**; the phone still runs 454.1.0 (`artifacts/Instagram_454_theta.ipa`, since 2026-11-05). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
+`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). Theta is ported to Instagram **457.1.0** (2026-12-06, see [Instagram 457.1.0](#instagram-45710)) but that build is **not installed yet**; the phone still runs 454.1.0 (`artifacts/Instagram_454_theta.ipa`, since 2026-11-05). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`, from the private AltStore source below. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
 
 | File | What it is |
 | --- | --- |
@@ -24,6 +24,22 @@ Runtime status on 448 / iOS 27.0, confirmed 2026-09-24: login, feed, story overl
 **Unverified on 454.1:** the DM manual mark-as-read fix (needs an unread thread; look for `DMSeen: gate passed (manual mark)`); Follow Confirmation on the Swift `IGFollowController` (look for `FollowConfirm: tap`); Keep Deleted Messages (test by having a message unsent); Hide Tabs (no `os_log`, needs eyes); Messages-tab long-press; Hide Create Group (the bottom-buttons class missed at launch, see the 454.1 section); the grid-ad overlay hook. `.claude/HANDOFF.md` carries the next action.
 
 dSYMs are kept in `symbols/` (gitignored), named by dylib UUID. `.theos` is overwritten on every build, so a shipped IPA is undiagnosable without its copy there.
+
+## Publishing to the private AltStore source
+
+Builds reach the phone through an AltStore source served **tailnet-only** from the NAS (set up 2026-12-06): `https://nas.quail-trench.ts.net/theta/apps.json`. Add that URL under Sources in AltStore on the phone. AltServer on the Mac still signs and installs, so the Mac must be on the same Wi-Fi when installing.
+
+```sh
+./build.sh sideload
+python3 -I scripts/altstore_source.py publish --dry-run   # prints the new apps.json, uploads nothing
+python3 -I scripts/altstore_source.py publish             # strips extensions, uploads, verifies over HTTPS
+```
+
+- The IPA is the build with `PlugIns/` and `Extensions/` removed, written to `artifacts/Instagram_<igver>_theta_<sha>.ipa`. `<sha>` is the last commit touching `Source/`, `Include/` or `Makefile`, and publishing refuses while those have uncommitted changes, so every published build traces to a commit.
+- The source keeps the newest 3 versions (`--keep`); older IPAs are deleted from the NAS. The script checks the served `apps.json` lists the new build first and that the IPA's `Content-Length` matches. The first publish was also checked end to end by downloading the IPA and comparing SHA-256.
+- Uploads stream over `ssh … 'cat >'`: Synology disables SFTP, so modern `scp` fails with `Connection closed`.
+- AltStore spots updates by version. A Theta-only rebuild on the same Instagram version has the same `version`/`buildVersion`, so it may not show as an update; reinstall it from the app's page in the source.
+- Host side (folder `/volume1/docker/theta-altstore`, `tailscale serve --set-path /theta`, who can reach it): `infra-meta/DECISIONS.md` § "Theta AltStore source".
 
 ## Testing the current IPA
 
