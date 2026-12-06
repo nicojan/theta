@@ -25,6 +25,28 @@ Runtime status on 448 / iOS 27.0, confirmed 2026-09-24: login, feed, story overl
 
 dSYMs are kept in `symbols/` (gitignored), named by dylib UUID. `.theos` is overwritten on every build, so a shipped IPA is undiagnosable without its copy there.
 
+## Porting to a new Instagram version (runbook)
+
+Upstream Theta is unmaintained, so each IG release is ported here. The whole path from a new decrypted IPA to the phone, as done for 457.1 on 2026-12-06:
+
+1. **Unpack and check the IPA.** Unzip into a fresh folder, then confirm `cryptid 0` on the app *and* every `PlugIns/*.appex` (`otool -l <binary> | grep cryptid`), and read `CFBundleShortVersionString` and `MinimumOSVersion`. Compare the `Frameworks/` and `PlugIns/` listings with the current payload.
+2. **Rotate payloads.** `input/Payload` → `input/Payload_<oldver>` (the new baseline), new one → `input/Payload` (gitignored; folder renames are fine, but the guard hook blocks `rm -r`, so deletes need Nico to run them with `!`).
+3. **Run all three static checks.** Each catches a failure mode the others miss:
+   ```sh
+   ./scripts/compat.py input/Payload_<old>/Instagram.app input/Payload/Instagram.app
+   mkdir -p /tmp/dOld /tmp/dNew
+   ./scripts/objcdump.py input/Payload_<old>/Instagram.app/Instagram /tmp/dOld/main.json
+   ./scripts/objcdump.py input/Payload/Instagram.app/Instagram /tmp/dNew/main.json
+   ./scripts/hookcheck.py Source /tmp/dOld /tmp/dNew
+   python3 -I scripts/swiftcheck.py /tmp/dOld/main.json /tmp/dNew/main.json
+   ```
+   `swiftcheck.py` is the one that caught the 457 Story Ghost break: classes rewritten in Swift (exact name no longer resolves), selectors a class lost, and Swift ivars that dropped their underscore. All three keep listing deliberately retained fallbacks for older versions; compare against the previous version's section below before treating a line as new.
+4. **Fix.** Usual patterns: put the mangled Swift name first in a `ThetaFirstClass(@[...])` list and keep the old name; add a hook for a changed selector beside the old one; read Swift stored properties with `ThetaObjectIvar` (KVC cannot see them). For a method that vanished outright, find the new call path in the binary: `__objc_selrefs` tells whether any ObjC call site remains, and `$(xcrun --find llvm-objdump) -d --start-address=… --stop-address=…` disassembles it (the 457 vanish-mode notes show the method).
+5. **Build and verify statically.** `./build.sh sideload`, then the [Verification](#verification) checks (the `LC_LOAD_DYLIB` one matters most) and `strings -a output/Payload/Instagram.app/Theta.dylib` for the new class names. Save the dSYM to `symbols/`.
+6. **Record and commit.** Add an `## Instagram <ver>` section (breaks table, what is still broken, what to check on device), update [Status](#status), commit the source.
+7. **Publish** with `scripts/altstore_source.py` (next section). It refuses while `Source/` is dirty, so step 6 comes first.
+8. **On device (Nico, via AltStore).** Install from the source, then check the launch log lines named in the version section, and Theta settings → gear → Hook Activity after a day of use: a hook at zero for a feature that was used is a break no static check can see.
+
 ## Publishing to the private AltStore source
 
 Builds reach the phone through an AltStore source served **tailnet-only** from the NAS (set up 2026-12-06): `https://nas.quail-trench.ts.net/theta/apps.json`. Add that URL under Sources in AltStore on the phone. AltServer on the Mac still signs and installs, so the Mac must be on the same Wi-Fi when installing.
