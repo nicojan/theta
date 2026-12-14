@@ -1194,23 +1194,14 @@ static void hook_savePost(id self, SEL _cmd) {
     }
 }
 
+static IGMedia *theta_sundialMediaFromUFI(id ufi);
+
 static void downloadSundialMedia(id self) {
     os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: downloadSundialMedia ufi=%{public}s", self ? class_getName([self class]) : "nil");
-    IGSundialViewerControlsOverlayView *delegate = [self valueForKey:@"delegate"];
-    IGMedia *media = nil;
-    @try {
-        media = [delegate valueForKey:@"_media"];
-    } @catch (NSException *exception) {
-        @try {
-            media = delegate.media;
-        } @catch (NSException *exception) {
-            NSLog(@"Error: %@", exception);
-            return; // Early return if we can't get media
-        }
-    }
-    
+    IGMedia *media = theta_sundialMediaFromUFI(self);
     if (!media) {
-        NSLog(@"Error: No media found");
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: no media found, giving up");
+        [ThetaHelper showToastWithTitle:@"Couldn't download" subtitle:@"Theta could not find this reel's media." icon:nil autoHide:3 openURL:nil];
         return;
     }
     
@@ -1602,26 +1593,61 @@ static void hook_sundialUFILayoutSubviews(id self, SEL _cmd) {
     }
 }
 
+/// The IGMedia a holder object carries, if any: KVC first (safe for non-object ivars), then the raw
+/// ivar for Swift stored properties KVC cannot see.
+static IGMedia *theta_mediaFromHolder(id holder) {
+    if (!holder) return nil;
+    Class mediaCls = objc_getClass("IGMedia");
+    if (mediaCls && [holder isKindOfClass:mediaCls]) return holder;
+    for (NSString *key in @[@"media", @"_media"]) {
+        id value = ThetaValueForKey(holder, key);
+        if (value && (!mediaCls || [value isKindOfClass:mediaCls])) return value;
+    }
+    id value = ThetaObjectIvar(holder, @[@"media", @"_media"]);
+    if (value && mediaCls && [value isKindOfClass:mediaCls]) return value;
+    return nil;
+}
+
+/// 457.1 dropped `_media` / `-media` from IGSundialViewerControlsOverlayController (the UFI's delegate);
+/// it now holds `_mediaViewModel`, so the reel's IGMedia is one hop further in.
 static IGMedia *theta_sundialMediaFromUFI(id ufi) {
     if (!ufi) return nil;
     IGMedia *media = nil;
-    @try {
-        id delegate = [ufi valueForKey:@"delegate"];
-        @try {
-            media = [delegate valueForKey:@"_media"];
-        } @catch (__unused NSException *exception) {
-            @try {
-                media = [delegate valueForKey:@"media"];
-            } @catch (__unused NSException *inner) {
-            }
+    id delegate = ThetaValueForKey(ufi, @"delegate");
+    media = theta_mediaFromHolder(delegate);
+    NSString *route = media ? @"delegate" : nil;
+    id mediaViewModel = nil;
+    if (!media) {
+        mediaViewModel = ThetaValueForKey(delegate, @"mediaViewModel");
+        if (!mediaViewModel) mediaViewModel = ThetaObjectIvar(delegate, @[@"_mediaViewModel", @"mediaViewModel"]);
+        media = theta_mediaFromHolder(mediaViewModel);
+        if (media) route = @"delegate.mediaViewModel";
+    }
+    if (!media) {
+        id dvm = ThetaValueForKey(delegate, @"viewModel");
+        if (!dvm) dvm = ThetaObjectIvar(delegate, @[@"_viewModel", @"viewModel"]);
+        media = theta_mediaFromHolder(dvm);
+        if (media) route = @"delegate.viewModel";
+    }
+    if (!media) {
+        id viewModel = ThetaValueForKey(ufi, @"viewModel");
+        if (!viewModel) viewModel = ThetaObjectIvar(ufi, @[@"viewModel", @"_viewModel"]);
+        media = theta_mediaFromHolder(viewModel);
+        if (media) route = @"ufi.viewModel";
+    }
+    os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: media via %{public}s delegate=%{public}s mediaViewModel=%{public}s",
+           route ? route.UTF8String : "(none)",
+           delegate ? class_getName([delegate class]) : "nil",
+           mediaViewModel ? class_getName([mediaViewModel class]) : "nil");
+    if (!media && mediaViewModel) {
+        unsigned int n = 0;
+        Ivar *ivars = class_copyIvarList(object_getClass(mediaViewModel), &n);
+        NSMutableArray *names = [NSMutableArray array];
+        for (unsigned int i = 0; i < n; i++) {
+            [names addObject:[NSString stringWithFormat:@"%s:%s", ivar_getName(ivars[i]) ?: "?", ivar_getTypeEncoding(ivars[i]) ?: ""]];
         }
-        if (!media) {
-            id viewModel = ThetaValueForKey(ufi, @"viewModel");
-            if (!viewModel) viewModel = ThetaValueForKey(ufi, @"_viewModel");
-            media = ThetaValueForKey(viewModel, @"media");
-            if (!media) media = ThetaValueForKey(viewModel, @"_media");
-        }
-    } @catch (__unused NSException *exception) {
+        free(ivars);
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: mediaViewModel ivars %{public}s", [names componentsJoinedByString:@", "].UTF8String);
     }
     return media;
 }
