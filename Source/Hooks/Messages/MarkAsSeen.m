@@ -229,9 +229,12 @@ static void theta_dmBeginManualMark(void) { s_thetaDMManualMarkUntil = CFAbsolut
 static BOOL (*orig_markMessagesAsSeen)(id self, SEL _cmd);
 static BOOL hook_markMessagesAsSeen(id self, SEL _cmd) {
 	if (CFAbsoluteTimeGetCurrent() < s_thetaDMManualMarkUntil) {
+		// IG 457's own gate answers NO even after a user-initiated markLastMessageAsSeen
+		// (captured 2026-12-14: orig=0 on every call in the window), so the manual mark
+		// was a no-op behind a "Marked as seen!" toast. The user asked to mark: say YES.
 		BOOL r = orig_markMessagesAsSeen ? orig_markMessagesAsSeen(self, _cmd) : YES;
-		os_log(OS_LOG_DEFAULT, "[Theta] DMSeen: gate passed (manual mark) orig=%d", r);
-		return r;
+		os_log(OS_LOG_DEFAULT, "[Theta] DMSeen: gate forced YES (manual mark) orig=%d", r);
+		return YES;
 	}
 	BOOL markAsSeen = ENABLED(@"Mark As Seen");
 	BOOL seenOnTyping = ENABLED(@"Seen On Typing");

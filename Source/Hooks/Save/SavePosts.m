@@ -109,10 +109,15 @@ static void downloadHDVideo(IGVideo *inputVideo) {
 
 static void downloadHDVideoSelectingURL(IGVideo *inputVideo, NSString *selectedVideoURL) {
     NSData *videoData = ThetaValueForKey(inputVideo, @"dashManifestData");
+    os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: downloadHDVideo video=%{public}s manifest=%lu url=%d",
+           inputVideo ? class_getName([inputVideo class]) : "nil",
+           [videoData isKindOfClass:[NSData class]] ? (unsigned long)videoData.length : 0UL, selectedVideoURL != nil);
     if (![videoData isKindOfClass:[NSData class]] || videoData.length == 0) {
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: no dashManifestData, giving up");
         return;
     }
     if (!theta_tryBeginSaveJob()) {
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: another save job is running, ignored");
         return;
     }
     
@@ -1190,6 +1195,7 @@ static void hook_savePost(id self, SEL _cmd) {
 }
 
 static void downloadSundialMedia(id self) {
+    os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: downloadSundialMedia ufi=%{public}s", self ? class_getName([self class]) : "nil");
     IGSundialViewerControlsOverlayView *delegate = [self valueForKey:@"delegate"];
     IGMedia *media = nil;
     @try {
@@ -1666,6 +1672,8 @@ static NSArray<UIMenuElement *> *theta_reelQualityMenuElements(id ufi) {
 
     IGMedia *media = theta_sundialMediaFromUFI(ufi);
     NSArray<IGVideo *> *videos = theta_sundialVideosFromMedia(media);
+    os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: menu media=%{public}s videos=%lu",
+           media ? class_getName([media class]) : "nil", (unsigned long)videos.count);
     if (videos.count != 1) {
         __weak typeof(ufi) weakUFI = ufi;
         UIAction *download = [UIAction actionWithTitle:@"Download"
@@ -1685,6 +1693,8 @@ static NSArray<UIMenuElement *> *theta_reelQualityMenuElements(id ufi) {
     NSTimeInterval fallbackDuration = theta_igVideoDurationSeconds(video);
     if (fallbackDuration <= 0) fallbackDuration = theta_igVideoDurationSeconds(media);
     NSArray<ThetaDashVideoQuality *> *qualities = ThetaDashManifestVideoQualities(manifest, fallbackDuration);
+    os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: manifest=%lu bytes duration=%.1f qualities=%lu",
+           (unsigned long)manifest.length, fallbackDuration, (unsigned long)qualities.count);
 
     if (qualities.count == 0) {
         UIAction *download = [UIAction actionWithTitle:@"Download"
@@ -1718,6 +1728,7 @@ static NSArray<UIMenuElement *> *theta_reelQualityMenuElements(id ufi) {
                                           identifier:nil
                                              handler:^(__kindof UIAction * _Nonnull action) {
             [ThetaHelper performHapticFeedbackIfEnabled];
+            os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: quality picked");
             downloadHDVideoSelectingURL(video, url);
         }];
         NSString *subtitle = [quality menuSubtitle];
@@ -1744,12 +1755,18 @@ static void theta_configureReelDownloadMenu(UIButton *downloadButton, id ufi) {
     if (!downloadButton) return;
     __weak typeof(ufi) weakUFI = ufi;
     UIDeferredMenuElement *deferred = [UIDeferredMenuElement elementWithProvider:^(void (^completion)(NSArray<UIMenuElement *> *elements)) {
+        CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: menu provider start ufi=%d", weakUFI != nil);
         NSArray<UIMenuElement *> *actions = nil;
         @try {
             actions = theta_reelQualityMenuElements(weakUFI);
-        } @catch (__unused NSException *exception) {
+        } @catch (NSException *exception) {
+            os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: menu provider threw %{public}s: %{public}s",
+                   exception.name.UTF8String ?: "?", exception.reason.UTF8String ?: "?");
             actions = nil;
         }
+        os_log(OS_LOG_DEFAULT, "[Theta] ReelDL: menu provider done items=%lu in %.0f ms",
+               (unsigned long)actions.count, (CFAbsoluteTimeGetCurrent() - t0) * 1000.0);
         if (actions.count == 0) {
             UIAction *fallback = [UIAction actionWithTitle:@"Download"
                                                     image:nil
