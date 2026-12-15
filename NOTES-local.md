@@ -6,11 +6,13 @@ Fork: `nicojan/theta` (`origin`) ← `objcmsgSend/theta` (`upstream`). Clone at 
 
 ## Status
 
-`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). The phone runs Instagram **457.1.0** with Theta (`4c453a1`), installed 2026-12-06 from the private AltStore source, see [Instagram 457.1.0](#instagram-45710). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are now done by Nico with AltServer**, not `./sideload install`, from the private AltStore source below. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
+`./build.sh sideload` works (export `THEOS=/Users/nicojan/theos` first). The phone runs Instagram **457.1.0** with Theta (`003d318`), installed 2026-12-15 directly over USB, see [Instagram 457.1.0](#instagram-45710). Upstream Theta is no longer maintained, so every IG bump is ported here. **Installs are done directly with `./sideload install` over AltStore's bundle ID until further notice** (AltServer failed to sign in with the Apple ID, error -22410, on 2026-12-15; recipe under "Direct install over the AltStore copy" in the 457.1 section). Every build is still published to the private AltStore source below, which needs Tailscale up. `build.sh` wipes `output/` on each run, so anything worth keeping goes to `artifacts/` (gitignored), which currently holds:
 
 | File | What it is |
 | --- | --- |
-| `Instagram_457.1.0_theta_4c453a1.ipa` | **current** 457.1 build, extensions stripped, as published to the AltStore source and installed 2026-12-06 |
+| `Instagram_457.1.0_theta_003d318.ipa` | **current** 457.1 build (sticker crash guard, Follow Confirmation entry-point hooks), extensions stripped, as published and installed 2026-12-15 |
+| `Instagram_457.1.0_theta_c322f0d.ipa`, `…_4b357f6.ipa`, `…_fceaab2.ipa` | earlier 457.1 builds, newest first; the AltStore source keeps the last three |
+| `Instagram_457.1.0_theta_4c453a1.ipa` | first 457.1 build, installed from the AltStore source 2026-12-06 |
 | `Instagram_457_theta.ipa` | the same build with all app extensions kept (as `build.sh` emits it) |
 | `Instagram_457_theta_noext.ipa` | an earlier hand-made copy of the published build (same contents, different zip); can be deleted |
 | `Instagram_454_theta.ipa` | 454.1 feature build, installed 2026-11-05; the fallback |
