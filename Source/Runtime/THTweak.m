@@ -34,6 +34,7 @@ static void InitializeHooks(void) {
     THRegisterSavePostHook();
     THRegisterHideTypingIndicatorHooks();
     THRegisterKeepDeletedMessagesHooks();
+    THRegisterStickerCrashGuardHooks();
     THRegisterSaveProfilePicturesHooks();
     THRegisterScreenshotProtectionProviderHooks();
     THRegisterSundialViewerUFIHooks();
